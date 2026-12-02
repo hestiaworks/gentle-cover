@@ -71,8 +71,12 @@ class SaveBarTest(unittest.TestCase):
         self.assertRegex(css, r"\.save-bar \.save-state \{[^}]*flex:1")
 
     def test_the_page_keeps_room_for_it_only_while_it_shows(self):
-        self.assertIn(".chrome:has(.save-bar:not(.idle)) ~ main { padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px)); }",
+        # A class on the element, not :has(): WebKit did not re-match :has()
+        # when the bar appeared in place.
+        self.assertIn(":host(.save-room) .chrome ~ main { padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px)); }",
                       phone_css())
+        self.assertNotIn(":has(.save-bar", SOURCE)
+        self.assertIn('this.classList.toggle("save-room", !idle);', SOURCE)
 
     def test_every_change_to_the_save_state_decides_whether_it_shows(self):
         # renderSaveState is the one path every edit, save and message takes.

@@ -217,7 +217,7 @@ pre.homekit { margin:0; padding:12px 16px; border:1px solid var(--line); backgro
   .save-bar.idle { display:none; }
   .save-bar .save-state { flex:1; min-width:0; font-size:14px; line-height:1.3; }
   .save-bar button { flex:none; height:44px; }
-  .chrome:has(.save-bar:not(.idle)) ~ main { padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px)); }
+  :host(.save-room) .chrome ~ main { padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px)); }
 }
 `;
 
@@ -597,6 +597,10 @@ class GentleCoverPage extends HTMLElement {
     const left = this.status ? this.statusAt + SAID_FOR_MS - Date.now() : 0;
     const idle = !dirty && !this.applying && left <= 0;
     this.shadowRoot.querySelector("[data-save-bar]")?.classList.toggle("idle", idle);
+    // Room under the page while the bar shows, as a class on the element:
+    // WebKit (Safari, the iOS app) did not re-match a :has() selector on the
+    // bar when it appeared in place, so the last row sat under it.
+    this.classList.toggle("save-room", !idle);
     clearTimeout(this.saidTimer);
     if (!idle && !dirty && left > 0) this.saidTimer = setTimeout(() => this.renderSaveState(), left + 50);
   }

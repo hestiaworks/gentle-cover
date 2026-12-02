@@ -85,7 +85,7 @@ input {
    header and this is the only way back to its menu. */
 .bar-icon { display:none; align-items:center; justify-content:center; flex:none;
   width:44px; height:44px; padding:0; border:0; background:transparent; color:var(--ink); }
-.bar-icon:hover { background:transparent; }
+.bar-icon:hover:not(:disabled) { background:transparent; }
 :host([narrow]) .bar-icon { display:flex; }
 .save-bar { display:flex; align-items:center; gap:12px; }
 .save-state { font:400 13px/1 var(--font); color:var(--muted); }
@@ -383,6 +383,10 @@ class GentleCoverPage extends HTMLElement {
   selectRoom(entryId, force = false) {
     if (!force && entryId === this.selected) return;
     if (!force && this.dirty() && !window.confirm("Discard the unsaved changes to this room?")) return;
+    // Reloading the room already shown keeps what the bar is saying: a reload
+    // runs every second while new settings apply, and clearing the message
+    // left the phone's bar up and blank, and cut "Saved" short.
+    const sameRoom = entryId === this.selected;
     this.selected = entryId;
     const room = this.room();
     this.saved = room ? normalise(room.options) : null;
@@ -398,7 +402,7 @@ class GentleCoverPage extends HTMLElement {
     this.draftRoom = this.savedRoom ? structuredClone(this.savedRoom) : null;
     this.preview = null;
     this.point = null;
-    this.status = "";
+    if (!sameRoom) { this.status = ""; this.saveError = ""; }
     this.renderBody();
     this.requestPreview();
   }
@@ -488,6 +492,7 @@ class GentleCoverPage extends HTMLElement {
       this.savedRoom = { title: result.title, covers: [...result.covers] };
       this.draftRoom = structuredClone(this.savedRoom);
       this.error = "";
+      this.saveError = "";
       this.status = "Saved";
       // Curtains switched on or off change the room's entities.
       setTimeout(() => this.reloadRooms(), 1500);
@@ -496,7 +501,9 @@ class GentleCoverPage extends HTMLElement {
       return true;
     } catch (err) {
       this.error = err?.message || "Could not save";
+      this.saveError = this.error;
       this.renderNotice();
+      this.renderSaveState();
       return false;
     }
   }
@@ -531,6 +538,10 @@ class GentleCoverPage extends HTMLElement {
       if (!entityId) {
         this.error = "The room did not come back after saving; try Test again.";
         this.renderNotice();
+        // Said in the bar too, so the phone's bar ends with the outcome
+        // instead of staying up, empty, once the wait is over.
+        this.status = "Not applied — try Test again";
+        this.renderSaveState();
         return;
       }
     }
@@ -587,7 +598,9 @@ class GentleCoverPage extends HTMLElement {
     const button = this.shadowRoot.querySelector("[data-save]");
     if (!state || !button) return;
     const dirty = this.dirty();
-    state.textContent = dirty ? "Unsaved changes" : this.status;
+    // A save that failed is said where the phone's Save button is: the notice
+    // at the top of the page is out of sight from the bottom bar.
+    state.textContent = dirty ? (this.saveError ? `Not saved — ${this.saveError}` : "Unsaved changes") : this.status;
     state.classList.toggle("dirty", dirty);
     button.disabled = !dirty;
     // On a phone the bar sits at the bottom of the screen and is there only

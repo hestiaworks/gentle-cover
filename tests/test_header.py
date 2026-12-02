@@ -107,5 +107,19 @@ class PhoneFixesTest(unittest.TestCase):
         self.assertNotIn("button.primary:hover {", SOURCE)
 
 
+class ReviewFixesTest(unittest.TestCase):
+    def test_reloading_the_same_room_keeps_the_message(self):
+        self.assertIn("if (!sameRoom) { this.status = \"\"; this.saveError = \"\"; }", SOURCE)
+
+    def test_a_failed_apply_ends_with_its_outcome_in_the_bar(self):
+        self.assertIn('this.status = "Not applied — try Test again";', SOURCE)
+
+    def test_a_failed_save_is_said_in_the_bar(self):
+        self.assertIn("`Not saved — ${this.saveError}`", SOURCE)
+
+    def test_the_menu_button_does_not_grey_under_a_tap(self):
+        self.assertIn(".bar-icon:hover:not(:disabled) { background:transparent; }", SOURCE)
+
+
 if __name__ == "__main__":
     unittest.main()

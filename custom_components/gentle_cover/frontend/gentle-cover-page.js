@@ -78,8 +78,13 @@ input {
 .app-bar .mark { width:8px; height:8px; background:var(--accent); flex:none; }
 .app-bar .title { font:700 15px/1 var(--font); }
 .app-bar .spacer { flex:1; }
-.menu { display:none; }
-:host([narrow]) .menu { display:inline-flex; }
+/* ☰ is for a phone or a narrow window, where Home Assistant hides its own
+   header and this is the only way back to its menu. */
+.bar-icon { display:none; align-items:center; justify-content:center; flex:none;
+  width:44px; height:44px; padding:0; border:0; background:transparent; color:var(--ink); }
+.bar-icon:hover { background:transparent; }
+:host([narrow]) .bar-icon { display:flex; }
+.save-bar { display:flex; align-items:center; gap:12px; }
 .save-state { font:400 13px/1 var(--font); color:var(--muted); }
 .save-state.dirty { color:var(--accent-ink); }
 
@@ -165,6 +170,30 @@ pre.homekit { margin:0; padding:12px 16px; border:1px solid var(--line); backgro
 .handle:focus { outline:none; }
 .handle:focus-visible { stroke:var(--accent); stroke-width:3; }
 .handle-hit { fill:transparent; cursor:grab; }
+
+@media (max-width:600px) {
+  /* The header is one line ("Module header" design): ☰, the mark and the
+     name. The inset goes on top of the 52px, not instead of any of it. */
+  .app-bar { gap:4px; flex-wrap:nowrap; min-height:calc(52px + env(safe-area-inset-top, 0px));
+    padding:env(safe-area-inset-top, 0px) 8px 0; }
+  :host([narrow]) .app-bar { padding-left:8px; padding-right:8px; }
+  .bar-icon { display:flex; width:44px; height:44px; }
+  .app-bar .mark { margin-right:6px; }
+  .app-bar .bar-title { font:700 18px/1.2 var(--font); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  /* The header stays put while the page scrolls under it. */
+  .chrome { position:sticky; top:0; z-index:6; background:var(--canvas); }
+
+  /* Save leaves the header for the bottom of the screen, and only while there
+     is something to save or something just said. The page keeps room under
+     its last row for it, but only while it shows. */
+  .save-bar { position:fixed; left:0; right:0; bottom:0; z-index:7; gap:8px;
+    padding:10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    background:var(--surface); border-top:1px solid var(--line); }
+  .save-bar.idle { display:none; }
+  .save-bar .save-state { flex:1; min-width:0; font-size:14px; line-height:1.3; }
+  .save-bar button { flex:none; height:44px; }
+  .chrome:has(.save-bar:not(.idle)) ~ main { padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px)); }
+}
 `;
 
 // Chart geometry, in viewBox units.
@@ -175,6 +204,14 @@ const PLOT_W = W - M.left - M.right;
 const PLOT_H = H - M.top - M.bottom;
 const xOf = (t) => M.left + t * PLOT_W;
 const yOf = (p) => M.top + (1 - p / 100) * PLOT_H;
+
+/** The header's icons: stroke glyphs that take the text colour, as the other modules draw them. */
+const BAR_ICONS = {
+  menu: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+};
+
+/** How long a message such as "Saved" keeps the phone's save bar on screen. */
+const SAID_FOR_MS = 3000;
 
 const KEYS = {
   open: { curve: "open_curve", duration: "open_duration", label: "Opening" },
@@ -249,7 +286,15 @@ class GentleCoverPage extends HTMLElement {
     this.previewAgain = false;
     this.error = "";
     this.status = "";
+    this.applying = false;
     this.loaded = false;
+  }
+
+  /** The message beside Save. When it was set decides how long the phone's bar keeps it up. */
+  get status() { return this._status; }
+  set status(text) {
+    this._status = text;
+    this.statusAt = Date.now();
   }
 
   set hass(value) {
@@ -454,8 +499,10 @@ class GentleCoverPage extends HTMLElement {
       // Saving reloads the room; a command sent before its gentle curtain is
       // back would be lost with the old one.
       this.status = "Applying the new settings…";
+      // The wait can outlast a message's few seconds; the bar stays for all of it.
+      this.applying = true;
       this.renderSaveState();
-      entityId = await this.waitForGentle(savedAt);
+      entityId = await this.waitForGentle(savedAt).finally(() => { this.applying = false; });
       if (!entityId) {
         this.error = "The room did not come back after saving; try Test again.";
         this.renderNotice();
@@ -494,13 +541,15 @@ class GentleCoverPage extends HTMLElement {
 
   renderShell() {
     this.shadowRoot.innerHTML = `<style>${STYLES}</style>
-      <header class="app-bar">
-        <button class="quiet icon menu" data-menu title="Menu">☰</button>
-        <span class="mark"></span><span class="title">Gentle Cover</span>
+      <div class="chrome"><header class="app-bar">
+        <button type="button" class="bar-icon menu" data-menu aria-label="Open Home Assistant menu">${BAR_ICONS.menu}</button>
+        <span class="mark"></span><h1 class="title bar-title">Gentle Cover</h1>
         <span class="spacer"></span>
-        <span class="save-state" data-save-state></span>
-        <button class="primary" data-save disabled>Save</button>
-      </header>
+        <div class="save-bar idle" data-save-bar>
+          <span class="save-state" data-save-state></span>
+          <button class="primary" data-save disabled>Save</button>
+        </div>
+      </header></div>
       <main class="page" data-body></main>`;
     this.shadowRoot.querySelector("[data-menu]").addEventListener("click", () =>
       this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })));
@@ -516,6 +565,15 @@ class GentleCoverPage extends HTMLElement {
     state.textContent = dirty ? "Unsaved changes" : this.status;
     state.classList.toggle("dirty", dirty);
     button.disabled = !dirty;
+    // On a phone the bar sits at the bottom of the screen and is there only
+    // while it has something to say: changes to save, an action under way, or
+    // a message from the last few seconds. On a desk it is part of the header
+    // and the class changes nothing.
+    const left = this.status ? this.statusAt + SAID_FOR_MS - Date.now() : 0;
+    const idle = !dirty && !this.applying && left <= 0;
+    this.shadowRoot.querySelector("[data-save-bar]")?.classList.toggle("idle", idle);
+    clearTimeout(this.saidTimer);
+    if (!idle && !dirty && left > 0) this.saidTimer = setTimeout(() => this.renderSaveState(), left + 50);
   }
 
   renderNotice() {

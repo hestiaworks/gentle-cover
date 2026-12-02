@@ -86,5 +86,22 @@ class SaveBarTest(unittest.TestCase):
         self.assertIn("setTimeout(() => this.renderSaveState()", method("renderSaveState"))
 
 
+class PhoneFixesTest(unittest.TestCase):
+    """Found while building the phone header, 2 Dec 2026."""
+
+    def test_a_curtain_is_a_card_on_a_phone(self):
+        # Five table columns ran wider than a phone; "On its own" was out of sight.
+        for cell in ('class="tick normal" data-label="Normal"', 'class="tick gentle" data-label="Gentle"',
+                     'class="own-cell" data-label="On its own"', 'class="remove"'):
+            self.assertIn(cell, SOURCE)
+        self.assertIn("table.curtains thead { display:none; }", SOURCE)
+        self.assertIn("table.curtains td[data-label]::before { content:attr(data-label);", SOURCE)
+
+    def test_a_disabled_button_does_not_light_up_on_hover(self):
+        # A tap on an iPhone leaves :hover behind; Save with nothing to save stayed orange.
+        self.assertIn("button.primary:hover:not(:disabled)", SOURCE)
+        self.assertNotIn("button.primary:hover {", SOURCE)
+
+
 if __name__ == "__main__":
     unittest.main()

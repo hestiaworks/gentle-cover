@@ -58,12 +58,15 @@ button {
   background:var(--surface-raised); color:var(--ink); font:600 14px/1 var(--font);
   cursor:pointer; white-space:nowrap;
 }
-button:hover { background:var(--line); }
+/* :not(:disabled) on every hover: a tap on an iPhone leaves :hover behind,
+   and button.primary:hover outranked button:disabled, so a Save with nothing
+   to save stayed orange after it was touched. */
+button:hover:not(:disabled) { background:var(--line); }
 button:active { transform:translateY(1px); }
 button.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
-button.primary:hover { filter:brightness(1.08); background:var(--accent); }
+button.primary:hover:not(:disabled) { filter:brightness(1.08); background:var(--accent); }
 button.quiet { background:transparent; border-color:transparent; color:var(--muted); }
-button.quiet:hover { background:var(--surface-raised); color:var(--ink); }
+button.quiet:hover:not(:disabled) { background:var(--surface-raised); color:var(--ink); }
 button.small { height:var(--control-sm); padding:0 12px; font-size:13px; }
 button:disabled { background:var(--surface); color:var(--disabled); border-color:var(--line); cursor:default; transform:none; filter:none; }
 input {
@@ -172,6 +175,28 @@ pre.homekit { margin:0; padding:12px 16px; border:1px solid var(--line); backgro
 .handle-hit { fill:transparent; cursor:grab; }
 
 @media (max-width:600px) {
+  /* A curtain is a card on a phone, not a table row: five columns ran wider
+     than the screen and "On its own" sat out of sight until swiped to. The
+     name and ✕ come first, then the two ticks, then its own curtain. The
+     headings move onto the cells, since the header row is gone. */
+  .table-wrap { overflow-x:visible; }
+  table.curtains, table.curtains tbody { display:block; }
+  table.curtains thead { display:none; }
+  table.curtains tr { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto;
+    grid-template-areas:"real real real remove" "normal gentle . ." "own own own own";
+    align-items:center; gap:10px 20px; padding:12px 14px; border-bottom:1px solid var(--line); }
+  table.curtains tr:last-child { border-bottom:0; }
+  table.curtains td { display:block; padding:0; border:0; width:auto; }
+  table.curtains td.real { grid-area:real; min-width:0; overflow-wrap:anywhere; }
+  table.curtains td.normal { grid-area:normal; }
+  table.curtains td.gentle { grid-area:gentle; }
+  table.curtains td.own-cell { grid-area:own; }
+  table.curtains td.remove { grid-area:remove; }
+  table.curtains td[data-label] { display:flex; align-items:center; gap:10px; }
+  table.curtains td[data-label]::before { content:attr(data-label); font:600 13px/1 var(--font); color:var(--muted); white-space:nowrap; }
+  table.curtains td.tick .check { justify-content:flex-start !important; }
+  table.curtains td.own-cell .own { flex:1; min-width:0; }
+
   /* The header is one line ("Module header" design): ☰, the mark and the
      name. The inset goes on top of the 52px, not instead of any of it. */
   .app-bar { gap:4px; flex-wrap:nowrap; min-height:calc(52px + env(safe-area-inset-top, 0px));
@@ -694,15 +719,15 @@ class GentleCoverPage extends HTMLElement {
                   const mine = d.individual[id] || { enabled: false, name: defaultOwnName(realName(id), r.title) };
                   return `<tr>
                     <td class="real">${esc(realName(id))}<div class="sub">${esc(id)}</div></td>
-                    <td class="tick"><label class="check" style="justify-content:center"><input type="checkbox" data-member="normal_covers" data-id="${esc(id)}"
+                    <td class="tick normal" data-label="Normal"><label class="check" style="justify-content:center"><input type="checkbox" data-member="normal_covers" data-id="${esc(id)}"
                       aria-label="Normal curtain moves ${esc(realName(id))}" ${d.normal_covers.includes(id) ? "checked" : ""}></label></td>
-                    <td class="tick"><label class="check" style="justify-content:center"><input type="checkbox" data-member="gentle_covers" data-id="${esc(id)}"
+                    <td class="tick gentle" data-label="Gentle"><label class="check" style="justify-content:center"><input type="checkbox" data-member="gentle_covers" data-id="${esc(id)}"
                       aria-label="Gentle curtain moves ${esc(realName(id))}" ${d.gentle_covers.includes(id) ? "checked" : ""}></label></td>
-                    <td><div class="own"><label class="check"><input type="checkbox" data-own="${esc(id)}"
+                    <td class="own-cell" data-label="On its own"><div class="own"><label class="check"><input type="checkbox" data-own="${esc(id)}"
                       aria-label="${esc(realName(id))} on its own" ${mine.enabled ? "checked" : ""}></label>
                       <input type="text" maxlength="64" data-own-name="${esc(id)}" value="${esc(mine.name)}"
                         placeholder="(just the room's name)" ${mine.enabled ? "" : "disabled"}></div></td>
-                    <td><button class="quiet small" data-uncover="${i}" title="Remove ${esc(id)} from the room">✕</button></td>
+                    <td class="remove"><button class="quiet small" data-uncover="${i}" title="Remove ${esc(id)} from the room">✕</button></td>
                   </tr>`;
                 }).join("")}
                 </tbody></table></div>
